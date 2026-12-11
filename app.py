@@ -79,6 +79,8 @@ stored_votes = [] 						# collates the results of all voting rounds
 max_votes = 100 						# don't store too many voting round. 100 should be enough.
 check_repeated_votes = True  			# check for repeated votes by a single user - or not
 previous_round_voters = []				# voter indices of the last round with votes, in icon order: the admin page shows them as 'not voted yet'
+last_round_closed = None				# when the last round with votes was closed (ISO time string), to start a new club evening without icons
+ICONS_RESET_AFTER = timedelta(hours=10)	# a round opened this long after the last one starts without icons; voter numbers are kept
 MAX_VOTER_ICONS = 30					# the admin page shows at most this many voter icons (three rows of 10)
 
 # All voting state is saved to this file when a round is opened or closed, and on clear/toggle, and read back at startup,
@@ -96,6 +98,7 @@ def save_state():
         'stored_votes': stored_votes,
         'check_repeated_votes': check_repeated_votes,
         'previous_round_voters': previous_round_voters,
+        'last_round_closed': last_round_closed,
     }
     try:
         os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
@@ -109,7 +112,7 @@ def save_state():
         print(f"ERROR: could not save voting state to {STATE_FILE}: {e}")  # keep running, the state is still in memory
 
 def load_state():
-    global votes, unique_users, user_id_to_index, current_round_voted_users, voting_open, stored_votes, check_repeated_votes, previous_round_voters
+    global votes, unique_users, user_id_to_index, current_round_voted_users, voting_open, stored_votes, check_repeated_votes, previous_round_voters, last_round_closed
     if not os.path.exists(STATE_FILE):
         return
     try:
@@ -123,6 +126,7 @@ def load_state():
         stored_votes = list(state['stored_votes'])
         check_repeated_votes = bool(state['check_repeated_votes'])
         previous_round_voters = list(state.get('previous_round_voters', []))  # missing in state files from before the voter icons
+        last_round_closed = state.get('last_round_closed')
         print(f"Loaded voting state: {len(stored_votes)} stored rounds" + (f", open round with {len(votes)} votes" if voting_open else ""))
     except (ValueError, KeyError, TypeError) as e:
         # unreadable file: keep it aside for inspection instead of overwriting it, and start with an empty state
@@ -219,6 +223,9 @@ def open_vote():
             # the voters of this round become the grey icons of the next one, in the same places; a round without votes changes nothing
             counts = Counter(v[1] for v in votes)
             previous_round_voters = [i for i in voter_order(counts) if counts[i]]
+        # a new club evening: the members who come differ a bit, so start without the icons of last time (unknown time counts as long ago)
+        if not last_round_closed or datetime.now() - datetime.fromisoformat(last_round_closed) >= ICONS_RESET_AFTER:
+            previous_round_voters = []
         votes = [] # clear stored votes when starting new voting round
         current_round_voted_users = set() # also clear set of stored voters
         voting_open = True
@@ -228,11 +235,12 @@ def open_vote():
 @app.route('/close_vote', methods=['POST'])
 @admin_required
 def close_vote():
-    global voting_open, stored_votes
+    global voting_open, stored_votes, last_round_closed
     median_vote = None  # Ensure it's always defined
     with admin_lock:
         voting_open = False
         if votes:
+            last_round_closed = datetime.now().isoformat(timespec='seconds')
             vote_values = [v[0] for v in votes]  # Extract vote values
             avg_vote = round(np.mean(vote_values), 2)
             stddev_vote = round(np.std(vote_values), 2)
