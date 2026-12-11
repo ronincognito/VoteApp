@@ -26,7 +26,10 @@
 	</header>
 	<p id="voteStatus" class="message">Klaar om een nieuwe ronde te openen</p>
 	<div id="roundArea">
-		<div id="voteCount"></div>
+		<div id="liveCount" style="display:none;">
+			<div id="voteCount"></div>
+			<div id="voterIcons" aria-hidden="true"></div> <!-- one icon per voter: dark = voted this round, light = voted last round, not yet in this one -->
+		</div>
 		<div id="result"></div>
 		<div id="chartContainer" style="display:none;"><canvas id="voteChart"></canvas></div>
 	</div>
@@ -126,7 +129,9 @@
 		    document.getElementById('result').innerHTML = '';
 		    document.getElementById('storedResultsBtn').style.display = 'none';
 		    document.getElementById('voteCheckContainer').style.display = 'flex';
-		    document.getElementById('voteCount').style.display = 'block';
+		    document.getElementById('voteCount').innerText = '';
+		    document.getElementById('voterIcons').innerHTML = ''; // the previous round's voters come back light with the first update
+		    document.getElementById('liveCount').style.display = 'block';
 		    // Hide the chart
 		    document.getElementById('chartContainer').style.display = 'none';
 		    updateVoteCount();
@@ -142,7 +147,7 @@
 					document.getElementById('closeVoteBtn').style.display = 'none';
 					document.getElementById('storedResultsBtn').style.display = 'block';
 					document.getElementById('voteCheckContainer').style.display = 'none';
-					document.getElementById('voteCount').style.display = 'none';
+					document.getElementById('liveCount').style.display = 'none';
 
 					
 					console.log('votes:', data.votes);
@@ -253,12 +258,36 @@
 		        .then(response => response.json())
 		        .then(data => {
 		            document.getElementById('voteCount').innerText = `${data.count}`;
+		            updateVoterIcons(data.voters || []);
 		            if (document.getElementById('closeVoteBtn').style.display === 'block') {
 		                setTimeout(updateVoteCount, 1000);
 		            }
 		        });
 		}
 		
+		// Voter icons below the count: data.voters has one number per voter, the votes in this round.
+		// 0: light (voted last round, not yet in this one), 1: dark, 2: dark with a grey dot, 3 or more: red dot (only possible with Stemlimiet off).
+		// Icons are updated in place, not rebuilt, so they keep their places and fade smoothly when they change.
+		const VOTER_ICON_SVG = '<svg viewBox="0 0 15 16" width="15" height="16">' +
+			'<path d="M6.19,9 L8.81,9 C11.79,9 14.32,11.19 14.75,14.14 L14.83,14.74 C14.92,15.34 14.45,15.88 13.84,15.88 L1.16,15.88 C0.55,15.88 0.08,15.34 0.17,14.74 L0.25,14.14 C0.68,11.19 3.21,9 6.19,9 Z"/>' +
+			'<circle class="ring" cx="7.5" cy="5.5" r="5.5"/><circle cx="7.5" cy="5.5" r="4.5"/></svg>';
+		function updateVoterIcons(voters) {
+			const box = document.getElementById('voterIcons');
+			while (box.children.length > voters.length) box.lastChild.remove();
+			while (box.children.length < voters.length) {
+				const icon = document.createElement('span');
+				icon.className = 'voter';
+				icon.innerHTML = VOTER_ICON_SVG;
+				box.appendChild(icon);
+			}
+			voters.forEach((n, i) => {
+				const icon = box.children[i];
+				icon.classList.toggle('voted', n >= 1);
+				icon.classList.toggle('twice', n === 2);
+				icon.classList.toggle('more', n >= 3);
+			});
+		}
+
 		// Open the overlay
 		document.getElementById('storedResultsBtn').addEventListener('click', function() {
 			fetch('/stored_vote_count')

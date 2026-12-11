@@ -11,7 +11,7 @@ Voting app for photo club evenings. During a review, members score each photo fr
 
 1. The admin opens a round on the admin page when a photo is shown.
 2. Every open voting page switches to the keypad within a second or so. Members pick a score with the keypad (whole numbers) or the slider (half points) and confirm. A short text explains each score (e.g. 7 = "Ruim voldoende, wel enkele verbeterpunten").
-3. The admin sees the number of votes come in live, and closes the round. The page then shows the average, standard deviation, median and a chart of the scores.
+3. The admin sees the number of votes come in live. Below the number, a small person icon per phone shows which phones have voted (not whose they are): the phones from the previous round start light grey and turn dark grey when they vote, and new phones are added (up to 30 icons). With *Stemlimiet* off, a grey dot marks a phone that voted twice and a red dot one that voted three times or more. The admin closes the round, and the page then shows the average, standard deviation, median and a chart of the scores.
 4. Every closed round is saved, and the full history can be downloaded as a CSV file for Excel.
 
 With the vote limit (*Stemlimiet*) switched on, each phone can vote once per round. A dark mode keeps phone screens from lighting up the room while photos are shown.

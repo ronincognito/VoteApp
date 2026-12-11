@@ -82,13 +82,71 @@
     width: 100%;
 }
 
+/* the count with the voter icons below it, together centered in the round area */
+#liveCount {
+    margin: auto 0;
+}
+
 #voteCount {
-    margin: auto 0; /* centered in the round area */
     color: #aaaaaa;
     font-size: 235px;
     font-weight: bold;
     letter-spacing: -4px;
     line-height: 1;
+}
+
+/* Voter icons: rows of 10, room for 3 rows reserved so the count doesn't move as icons are added */
+#voterIcons {
+    display: grid;
+    grid-template-columns: repeat(10, 15px);
+    grid-auto-rows: 16px;
+    column-gap: 4px;
+    row-gap: 10px;
+    justify-content: center;
+    align-content: start;
+    height: 68px; /* 3 rows */
+    margin-top: 8px;
+}
+
+#voterIcons .voter {
+    position: relative;
+    opacity: 0.3; /* not voted yet in this round */
+    transition: opacity 0.3s;
+}
+
+#voterIcons .voter.voted {
+    opacity: 1;
+}
+
+#voterIcons svg {
+    display: block;
+    fill: #aba6a6;
+}
+
+#voterIcons svg .ring {
+    fill: var(--cardBg); /* thin outline that separates the head from the body */
+}
+
+/* dot above the icon: voted twice (grey) or three times or more (red), only possible with Stemlimiet off */
+#voterIcons .voter::after {
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    display: none;
+}
+
+#voterIcons .voter.twice::after {
+    display: block;
+    background: #aba6a6;
+}
+
+#voterIcons .voter.more::after {
+    display: block;
+    background: #ff0000;
 }
 
 #result {

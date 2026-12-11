@@ -78,6 +78,8 @@ admin_lock = Lock()
 stored_votes = [] 						# collates the results of all voting rounds
 max_votes = 100 						# don't store too many voting round. 100 should be enough.
 check_repeated_votes = True  			# check for repeated votes by a single user - or not
+previous_round_voters = []				# voter indices of the last round with votes, in icon order: the admin page shows them as 'not voted yet'
+MAX_VOTER_ICONS = 30					# the admin page shows at most this many voter icons (three rows of 10)
 
 # All voting state is saved to this file when a round is opened or closed, and on clear/toggle, and read back at startup,
 # so a restart or reboot doesn't lose the results. Individual votes are not saved (see vote()).
@@ -93,6 +95,7 @@ def save_state():
         'user_id_to_index': user_id_to_index,
         'stored_votes': stored_votes,
         'check_repeated_votes': check_repeated_votes,
+        'previous_round_voters': previous_round_voters,
     }
     try:
         os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
@@ -106,7 +109,7 @@ def save_state():
         print(f"ERROR: could not save voting state to {STATE_FILE}: {e}")  # keep running, the state is still in memory
 
 def load_state():
-    global votes, unique_users, user_id_to_index, current_round_voted_users, voting_open, stored_votes, check_repeated_votes
+    global votes, unique_users, user_id_to_index, current_round_voted_users, voting_open, stored_votes, check_repeated_votes, previous_round_voters
     if not os.path.exists(STATE_FILE):
         return
     try:
@@ -119,6 +122,7 @@ def load_state():
         unique_users = set(user_id_to_index)
         stored_votes = list(state['stored_votes'])
         check_repeated_votes = bool(state['check_repeated_votes'])
+        previous_round_voters = list(state.get('previous_round_voters', []))  # missing in state files from before the voter icons
         print(f"Loaded voting state: {len(stored_votes)} stored rounds" + (f", open round with {len(votes)} votes" if voting_open else ""))
     except (ValueError, KeyError, TypeError) as e:
         # unreadable file: keep it aside for inspection instead of overwriting it, and start with an empty state
@@ -209,8 +213,12 @@ def admin_logout():
 @app.route('/open_vote', methods=['POST'])
 @admin_required
 def open_vote():
-    global votes, voting_open, current_round_voted_users
+    global votes, voting_open, current_round_voted_users, previous_round_voters
     with admin_lock:
+        if votes:
+            # the voters of this round become the grey icons of the next one, in the same places; a round without votes changes nothing
+            counts = Counter(v[1] for v in votes)
+            previous_round_voters = [i for i in voter_order(counts) if counts[i]]
         votes = [] # clear stored votes when starting new voting round
         current_round_voted_users = set() # also clear set of stored voters
         voting_open = True
@@ -313,10 +321,21 @@ def has_voted():
     user_id = request.args.get('user_id')
     return jsonify({'has_voted': check_repeated_votes and user_id in current_round_voted_users})
 
+def voter_order(counts):
+    # icon order: the previous round's voters in their places, then new voters in the order they first voted
+    order = list(previous_round_voters)
+    order += [i for i in counts if i not in previous_round_voters]  # a Counter keeps the order in which indices were first counted
+    return order
+
 @app.route('/vote_count', methods=['GET'])
 @admin_required
 def vote_count():
-    return jsonify({'count': len(votes)})
+    # voters: one number per icon on the admin page, the votes of that voter in this round (0 = not voted yet).
+    # Only counts are sent, no IDs or voter numbers: the icons show how many have voted, not who.
+    with admin_lock:
+        counts = Counter(v[1] for v in votes)
+        voters = [counts[i] for i in voter_order(counts)[:MAX_VOTER_ICONS]]
+        return jsonify({'count': len(votes), 'voters': voters})
     
 @app.route('/stored_vote_count', methods=['GET'])
 @admin_required
@@ -383,13 +402,14 @@ def download_csv():
 @app.route('/clear_votes', methods=['POST'])
 @admin_required
 def clear_votes():
-    global stored_votes
+    global stored_votes, previous_round_voters
     with admin_lock:
         stored_votes.clear()
         # fresh start: voter numbers start at 0 again. Not during an open round, its votes refer to the current numbers
         if not voting_open:
             unique_users.clear()
             user_id_to_index.clear()
+            previous_round_voters = []  # these refer to the old numbers
         save_state()
     return jsonify({'status': 'Stemrondes gewist'})
     
